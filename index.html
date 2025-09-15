@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The More You Know — Random Fact Generator</title>
+<style>
+/* Simple, responsive styling */
+body {font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background: linear-gradient(180deg,#f7fbff,#ffffff); color:#111;}
+.container{display:flex;flex-direction:column;align-items:center;gap:20px;padding:40px;text-align:center;}
+.logo{width:220px;height:220px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#111;color:#fff;font-size:20px;font-weight:700;box-shadow:0 10px 30px rgba(17,17,17,0.08);}
+.title{font-size:28px;letter-spacing:0.6px;}
+.generate-btn{padding:14px 22px;font-size:18px;border-radius:12px;border:0;background:#111;color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(17,17,17,0.12);}
+.generate-btn:active{transform:translateY(1px);}
+.note{font-size:13px;color:#666;}
+/* modal */
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.5);z-index:999;}
+.modal-content{width:clamp(320px,80%,800px);max-height:80vh;overflow:auto;background:#fff;border-radius:12px;padding:20px;text-align:left;box-shadow:0 20px 50px rgba(0,0,0,0.2);}
+.fact-title{font-size:20px;margin-bottom:8px;}
+.fact-desc{margin-bottom:12px;line-height:1.5;}
+.fact-meta{font-size:13px;color:#555;margin-top:10px;}
+.fact-media img{max-width:100%;border-radius:8px;margin:10px 0;}
+.video-wrapper{position:relative;padding-top:56.25%;}
+.video-wrapper iframe{position:absolute;left:0;top:0;width:100%;height:100%;border:0;border-radius:8px;}
+.modal-actions{Display:flex;gap:8px;justify-content:flex-end;margin-top:12px;}
+.btn-secondary{background:#eee;color:#111;padding:8px 12px;border-radius:8px;border:0;cursor:pointer;}
+.btn-primary{background:#111;color:#fff;padding:8px 12px;border-radius:8px;border:0;cursor:pointer;}
+</style>
+</head>
+<body>
+<div class="container" role="main">
+  <div class="logo" aria-hidden="true">TMYK</div>
+  <div class="title">The More You Know</div>
+  <button id="generateBtn" class="generate-btn" aria-label="Generate Random Fact">Generate Random Fact</button>
+  <div class="note">Tip: Edit <code>facts.json</code> in your repo to add more facts.</div>
+</div>
+
+<div id="modal" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-content" id="modalContent">
+    <div class="fact-title" id="factTitle"></div>
+    <div class="fact-desc" id="factDesc"></div>
+    <div class="fact-media" id="factMedia"></div>
+    <div class="fact-meta" id="factMeta"></div>
+    <div class="modal-actions">
+      <button id="closeBtn" class="btn-secondary">Close</button>
+      <button id="nextBtn" class="btn-primary">Next random</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*
+ Random Fact Generator
+ - Loads facts from facts.json if available
+ - Falls back to embedded sample data
+ - Displays modal with title, description, optional image and YouTube video embed
+*/
+
+// sample fallback data
+const fallbackFacts = [
+  {
+    "title":"Honey never spoils",
+    "description":"Archaeologists have found pots of honey in ancient Egyptian tombs that are over 3000 years old and still edible.",
+    "source":"https://en.wikipedia.org/wiki/Honey",
+    "image":"",
+    "video":""
+  },
+  {
+    "title":"Octopus has three hearts",
+    "description":"Two pump blood to the gills and one pumps it to the rest of the body. Their blood is copper-based (blue).",
+    "source":"https://en.wikipedia.org/wiki/Octopus",
+    "image":"",
+    "video":"https://www.youtube.com/watch?v=1ZkqW0A6xbg"
+  },
+  {
+    "title":"Bananas are berries, but strawberries are not",
+    "description":"Botanically a berry has seeds and flesh produced from a single ovary; bananas qualify while strawberries do not.",
+    "source":"https://en.wikipedia.org/wiki/Berry_(botany)",
+    "image":"",
+    "video":""
+  }
+];
+
+let facts = [];
+let lastIndex = -1;
+
+async function loadFacts(){
+  try{
+    const resp = await fetch('facts.json', {cache:'no-cache'});
+    if(!resp.ok) throw new Error('No facts.json');
+    facts = await resp.json();
+    if(!Array.isArray(facts) || facts.length === 0) throw new Error('Empty facts.json');
+    console.log('Loaded facts.json,', facts.length, 'facts');
+  }catch(err){
+    console.warn('Could not load facts.json, using fallback. ', err);
+    facts = fallbackFacts;
+  }
+}
+
+function getRandomIndex(){
+  if(facts.length ===0) return -1;
+  if(facts.length ===1) return 0;
+  let i;
+  do{ i = Math.floor(Math.random()*facts.length);} while(i===lastIndex && facts.length>1);
+  lastIndex = i;
+  return i;
+}
+
+function extractYouTubeEmbed(url){
+  if(!url) return null;
+  try{
+    const u = new URL(url);
+    if(u.hostname.includes('youtube.com')){
+      const v = u.searchParams.get('v');
+      return v ? `https://www.youtube.com/embed/${v}?rel=0` : null;
+    }
+    if(u.hostname.includes('youtu.be')){
+      const vid = u.pathname.slice(1);
+      return vid ? `https://www.youtube.com/embed/${vid}?rel=0` : null;
+    }
+  }catch(e){
+    return null;
+  }
+  return null;
+}
+
+function showFact(idx){
+  if(idx<0 || idx>=facts.length) return;
+  const f = facts[idx];
+  document.getElementById('factTitle').textContent = f.title || 'Untitled fact';
+  document.getElementById('factDesc').textContent = f.description || '';
+  const media = document.getElementById('factMedia');
+  media.innerHTML = '';
+  if(f.image){
+    const img = document.createElement('img');
+    img.src = f.image;
+    img.alt = f.title || 'fact image';
+    media.appendChild(img);
+  }
+  const embed = extractYouTubeEmbed(f.video || '');
+  if(embed){
+    const wrap = document.createElement('div');
+    wrap.className='video-wrapper';
+    wrap.innerHTML = `<iframe src="${embed}" title="Video for ${f.title}" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+    media.appendChild(wrap);
+  } else if(f.video){
+    const link = document.createElement('a');
+    link.href = f.video;
+    link.target = '_blank';
+    link.rel='noopener';
+    link.textContent = 'Watch related video';
+    media.appendChild(link);
+  }
+  const meta = document.getElementById('factMeta');
+  meta.innerHTML = '';
+  if(f.source){
+    meta.innerHTML = `Source: <a href="${f.source}" target="_blank" rel="noopener">${f.source}</a>`;
+  }
+  openModal();
+}
+
+function openModal(){
+  const modal = document.getElementById('modal');
+  modal.style.display='flex';
+  modal.setAttribute('aria-hidden','false');
+}
+
+function closeModal(){
+  const modal = document.getElementById('modal');
+  modal.style.display='none';
+  modal.setAttribute('aria-hidden','true');
+}
+
+document.addEventListener('DOMContentLoaded', async ()=>{
+  await loadFacts();
+  const btn = document.getElementById('generateBtn');
+  btn.addEventListener('click', ()=>{
+    const idx = getRandomIndex();
+    if(idx===-1) return alert('No facts available.');
+    showFact(idx);
+  });
+  document.getElementById('closeBtn').addEventListener('click', closeModal);
+  document.getElementById('nextBtn').addEventListener('click', ()=>{
+    const idx = getRandomIndex();
+    showFact(idx);
+  });
+  // keyboard: Enter to generate, Esc to close modal
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter' && document.getElementById('modal').style.display!=='flex'){
+      document.getElementById('generateBtn').click();
+    } else if(e.key === 'Escape' && document.getElementById('modal').style.display==='flex'){
+      closeModal();
+    }
+  });
+});
+
+</script>
+</body>
+</html>
